@@ -1,0 +1,633 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // =========================================================================
+    // Core Primitives (Eight Pillars Hardened Security Rules — AIM Z6 Supply)
+    // =========================================================================
+
+    function isSignedIn() {
+      return request.auth != null && request.auth.uid is string && request.auth.uid.size() > 0;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOwnerUid(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isBootstrapOwnerEmail() {
+      return isSignedIn()
+        && request.auth.token.email is string
+        && request.auth.token.email == 'zuhairabs@gmail.com'
+        && request.auth.token.email_verified == true;
+    }
+
+    function userDocExists() {
+      return isSignedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function currentUserDoc() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function isActiveUser() {
+      return userDocExists() && currentUserDoc().active == true;
+    }
+
+    function isSuperAdmin() {
+      return isBootstrapOwnerEmail()
+        || (isActiveUser() && currentUserDoc().role == 'super_admin');
+    }
+
+    function isAppAdmin() {
+      return isActiveUser() && currentUserDoc().role == 'app_admin';
+    }
+
+    function isAnyAdmin() {
+      return isSuperAdmin() || isAppAdmin();
+    }
+
+    function canManageHelpContent() {
+      return isSuperAdmin() || (isAppAdmin() && currentUserDoc().canManageHelp == true);
+    }
+
+    function isPermittedClass(classId) {
+      return isSuperAdmin()
+        || (isAppAdmin()
+          && (
+            !('assignedClassIds' in currentUserDoc())
+            || currentUserDoc().assignedClassIds.size() == 0
+            || classId in currentUserDoc().assignedClassIds
+          ));
+    }
+
+    function isValidRole(role) {
+      return role in ['super_admin', 'app_admin', 'member'];
+    }
+
+    function isValidRequestStatus(status) {
+      return status in [
+        'submitted',
+        'under_review',
+        'awaiting_information',
+        'approved',
+        'in_preparation',
+        'ready_to_issue',
+        'partially_issued',
+        'issued',
+        'completed',
+        'rejected',
+        'cancelled'
+      ];
+    }
+
+    function isValidPubStatus(status) {
+      return status in ['draft', 'published', 'archived'];
+    }
+
+    function isOptionalString(data, key, maxLen) {
+      return !(key in data) || data[key] == null || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isOptionalBool(data, key) {
+      return !(key in data) || data[key] is bool;
+    }
+
+    function isBoundedStringList(data, key, maxSize) {
+      return !(key in data)
+        || (data[key] is list
+          && data[key].size() <= maxSize
+          && (data[key].size() == 0 || data[key][0] is string));
+    }
+
+    function isBoundedMapList(data, key, maxSize) {
+      return !(key in data)
+        || (data[key] is list
+          && data[key].size() <= maxSize
+          && (data[key].size() == 0 || data[key][0] is map));
+    }
+
+    // =========================================================================
+    // Validation Blueprints (Anti-Update-Gap Helpers)
+    // =========================================================================
+
+    function isValidUser(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'role', 'active'])
+        && data.keys().hasOnly([
+          'uid', 'email', 'displayName', 'role', 'photoURL', 'photoFileId',
+          'assignedClassIds', 'canManageHelp', 'active', 'memberDocId',
+          'isDemo', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+        ])
+        && data.uid is string && data.uid == userId && data.uid.size() <= 128
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && isValidRole(data.role)
+        && data.active is bool
+        && isOptionalString(data, 'photoURL', 1000)
+        && isOptionalString(data, 'photoFileId', 128)
+        && isOptionalString(data, 'memberDocId', 128)
+        && isBoundedStringList(data, 'assignedClassIds', 50)
+        && isOptionalBool(data, 'canManageHelp')
+        && isOptionalBool(data, 'isDemo');
+    }
+
+    function isValidClassCategory(data) {
+      return data.keys().hasAll(['name', 'code', 'displayOrder', 'active'])
+        && data.keys().hasOnly([
+          'name', 'code', 'description', 'displayOrder', 'active',
+          'isDemo', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+        ])
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && data.code is string && data.code.size() >= 1 && data.code.size() <= 24
+        && data.code.matches('^[A-Za-z0-9_\\-]+$')
+        && isOptionalString(data, 'description', 500)
+        && data.displayOrder is number && data.displayOrder >= 0 && data.displayOrder <= 9999
+        && data.active is bool
+        && isOptionalBool(data, 'isDemo');
+    }
+
+    function isValidClassRecord(data) {
+      return data.keys().hasAll(['name', 'code', 'categoryId', 'categoryName', 'academicYear', 'active'])
+        && data.keys().hasOnly([
+          'name', 'code', 'categoryId', 'categoryName', 'description',
+          'academicYear', 'coordinatorName', 'assignedAdminUid', 'assignedAdminName',
+          'studentCount', 'active', 'isDemo', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+        ])
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.code is string && data.code.size() >= 1 && data.code.size() <= 32
+        && data.code.matches('^[A-Za-z0-9_\\-]+$')
+        && isValidId(data.categoryId)
+        && data.categoryName is string && data.categoryName.size() >= 1 && data.categoryName.size() <= 80
+        && isOptionalString(data, 'description', 800)
+        && data.academicYear is string && data.academicYear.size() >= 4 && data.academicYear.size() <= 20
+        && isOptionalString(data, 'coordinatorName', 120)
+        && isOptionalString(data, 'assignedAdminUid', 128)
+        && isOptionalString(data, 'assignedAdminName', 120)
+        && (!('studentCount' in data) || (data.studentCount is number && data.studentCount >= 0 && data.studentCount <= 5000))
+        && data.active is bool
+        && isOptionalBool(data, 'isDemo');
+    }
+
+    function isValidMember(data) {
+      return data.keys().hasAll(['memberId', 'fullName', 'email', 'status', 'academicYear'])
+        && data.keys().hasOnly([
+          'uid', 'memberId', 'fullName', 'email', 'mobile',
+          'classId', 'className', 'classCategoryId', 'classCategoryName',
+          'academicYear', 'photoURL', 'photoFileId', 'status', 'joiningDate',
+          'isDemo', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+        ])
+        && isOptionalString(data, 'uid', 128)
+        && data.memberId is string && data.memberId.size() >= 1 && data.memberId.size() <= 40
+        && data.memberId.matches('^[A-Za-z0-9_\\-]+$')
+        && data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 120
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
+        && isOptionalString(data, 'mobile', 32)
+        && isOptionalString(data, 'classId', 128)
+        && isOptionalString(data, 'className', 120)
+        && isOptionalString(data, 'classCategoryId', 128)
+        && isOptionalString(data, 'classCategoryName', 80)
+        && data.academicYear is string && data.academicYear.size() >= 4 && data.academicYear.size() <= 20
+        && isOptionalString(data, 'photoURL', 1000)
+        && isOptionalString(data, 'photoFileId', 128)
+        && data.status in ['active', 'inactive']
+        && isOptionalString(data, 'joiningDate', 32)
+        && isOptionalBool(data, 'isDemo');
+    }
+
+    function isValidSyllabus(data) {
+      return data.keys().hasAll([
+          'title', 'code', 'subject', 'language', 'level',
+          'academicYear', 'publicationStatus', 'isVisibleToMembers'
+        ])
+        && data.keys().hasOnly([
+          'title', 'code', 'description', 'classCategoryId', 'classCategoryName',
+          'classId', 'className', 'subject', 'language', 'level', 'academicYear',
+          'syllabusType', 'topics', 'learningObjectives', 'instructions',
+          'stockQuantity', 'lowStockThreshold',
+          'coverImage', 'pdfDocument', 'attachments', 'isVisibleToMembers',
+          'publicationStatus', 'isDemo', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+        ])
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 180
+        && data.code is string && data.code.size() >= 2 && data.code.size() <= 40
+        && data.code.matches('^[A-Za-z0-9_\\-]+$')
+        && isOptionalString(data, 'description', 2000)
+        && isOptionalString(data, 'classCategoryId', 128)
+        && isOptionalString(data, 'classCategoryName', 80)
+        && isOptionalString(data, 'classId', 128)
+        && isOptionalString(data, 'className', 120)
+        && data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 120
+        && data.language is string && data.language.size() >= 1 && data.language.size() <= 60
+        && data.level is string && data.level.size() >= 1 && data.level.size() <= 60
+        && data.academicYear is string && data.academicYear.size() >= 4 && data.academicYear.size() <= 20
+        && isOptionalString(data, 'syllabusType', 60)
+        && isBoundedStringList(data, 'topics', 50)
+        && isBoundedStringList(data, 'learningObjectives', 30)
+        && isOptionalString(data, 'instructions', 2000)
+        && (!('stockQuantity' in data) || (data.stockQuantity is number && data.stockQuantity >= 0 && data.stockQuantity <= 100000))
+        && (!('lowStockThreshold' in data) || (data.lowStockThreshold is number && data.lowStockThreshold >= 0 && data.lowStockThreshold <= 10000))
+        && isBoundedMapList(data, 'attachments', 15)
+        && data.isVisibleToMembers is bool
+        && isValidPubStatus(data.publicationStatus)
+        && isOptionalBool(data, 'isDemo');
+    }
+
+    function isValidRequest(data) {
+      return data.keys().hasAll([
+          'requestId', 'memberId', 'memberUid', 'memberName',
+          'syllabusTitle', 'subject', 'language', 'level', 'academicYear', 'status'
+        ])
+        && data.keys().hasOnly([
+          'requestId', 'memberDocId', 'memberId', 'memberUid', 'memberName',
+          'classId', 'className', 'classCategoryId', 'classCategoryName',
+          'syllabusCategory', 'syllabusId', 'syllabusTitle', 'subject',
+          'language', 'level', 'academicYear', 'quantity', 'quantitySupplied',
+          'requestScope', 'classStudentCount', 'requestedStudentNames', 'description',
+          'attachments', 'status', 'assignedAdminUid', 'assignedAdminName',
+          'adminRemarks', 'submittedAt', 'issuedAt', 'completedAt',
+          'isDemo', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+        ])
+        && data.requestId is string && data.requestId.size() >= 4 && data.requestId.size() <= 40
+        && data.requestId.matches('^[A-Za-z0-9_\\-]+$')
+        && isOptionalString(data, 'memberDocId', 128)
+        && data.memberId is string && data.memberId.size() >= 1 && data.memberId.size() <= 40
+        && data.memberUid is string && data.memberUid.size() >= 1 && data.memberUid.size() <= 128
+        && data.memberName is string && data.memberName.size() >= 1 && data.memberName.size() <= 120
+        && isOptionalString(data, 'classId', 128)
+        && isOptionalString(data, 'className', 120)
+        && isOptionalString(data, 'classCategoryId', 128)
+        && isOptionalString(data, 'classCategoryName', 80)
+        && isOptionalString(data, 'syllabusCategory', 80)
+        && isOptionalString(data, 'syllabusId', 128)
+        && data.syllabusTitle is string && data.syllabusTitle.size() >= 1 && data.syllabusTitle.size() <= 180
+        && data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 120
+        && data.language is string && data.language.size() >= 1 && data.language.size() <= 60
+        && data.level is string && data.level.size() >= 1 && data.level.size() <= 60
+        && data.academicYear is string && data.academicYear.size() >= 4 && data.academicYear.size() <= 20
+        && (!('quantity' in data) || (data.quantity is number && data.quantity >= 1 && data.quantity <= 500))
+        && (!('quantitySupplied' in data) || (data.quantitySupplied is number && data.quantitySupplied >= 0 && data.quantitySupplied <= 500))
+        && (!('requestScope' in data) || data.requestScope in ['all_students', 'partial_students', 'custom'])
+        && (!('classStudentCount' in data) || (data.classStudentCount is number && data.classStudentCount >= 0 && data.classStudentCount <= 5000))
+        && isBoundedStringList(data, 'requestedStudentNames', 200)
+        && isOptionalString(data, 'description', 2000)
+        && isBoundedMapList(data, 'attachments', 10)
+        && isValidRequestStatus(data.status)
+        && isOptionalString(data, 'assignedAdminUid', 128)
+        && isOptionalString(data, 'assignedAdminName', 120)
+        && isOptionalString(data, 'adminRemarks', 1500)
+        && isOptionalBool(data, 'isDemo');
+    }
+
+    function isValidInternalNote(data) {
+      return data.keys().hasAll(['note', 'createdBy', 'createdByName'])
+        && data.keys().hasOnly(['note', 'createdBy', 'createdByName', 'createdAt'])
+        && data.note is string && data.note.size() >= 1 && data.note.size() <= 2000
+        && data.createdBy is string && data.createdBy == request.auth.uid
+        && data.createdByName is string && data.createdByName.size() >= 1 && data.createdByName.size() <= 120;
+    }
+
+    function isValidStatusHistory(data) {
+      return data.keys().hasAll([
+          'requestDocId', 'requestId', 'memberUid', 'previousStatus',
+          'newStatus', 'changedBy', 'changedByName'
+        ])
+        && data.keys().hasOnly([
+          'requestDocId', 'requestId', 'memberUid', 'previousStatus',
+          'newStatus', 'changedBy', 'changedByName', 'remarks', 'timestamp', 'isDemo'
+        ])
+        && isValidId(data.requestDocId)
+        && data.requestId is string && data.requestId.size() >= 1 && data.requestId.size() <= 40
+        && data.memberUid is string && data.memberUid.size() >= 1 && data.memberUid.size() <= 128
+        && data.previousStatus is string && data.previousStatus.size() <= 40
+        && isValidRequestStatus(data.newStatus)
+        && data.changedBy is string && data.changedBy == request.auth.uid
+        && data.changedByName is string && data.changedByName.size() >= 1 && data.changedByName.size() <= 120
+        && isOptionalString(data, 'remarks', 1500)
+        && isOptionalBool(data, 'isDemo');
+    }
+
+    function isValidIssuance(data) {
+      return data.keys().hasAll([
+          'issuanceType', 'memberDocId', 'memberUid', 'memberId', 'memberName',
+          'syllabusId', 'syllabusTitle', 'issuedBy', 'issuedByName'
+        ])
+        && data.keys().hasOnly([
+          'issuanceType', 'requestDocId', 'requestId', 'memberDocId', 'memberUid',
+          'memberId', 'memberName', 'classId', 'className', 'classCategoryId',
+          'classCategoryName', 'syllabusId', 'syllabusTitle', 'syllabusCode',
+          'subject', 'language', 'level', 'academicYear', 'pdfDocument',
+          'attachments', 'instructions', 'remarks', 'quantityIssued', 'isPartial',
+          'supplyBatchNumber', 'issuedAt', 'issuedBy',
+          'issuedByName', 'isDemo', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+        ])
+        && data.issuanceType in ['individual', 'class_wide']
+        && isOptionalString(data, 'requestDocId', 128)
+        && isOptionalString(data, 'requestId', 40)
+        && data.memberDocId is string && data.memberDocId.size() >= 1 && data.memberDocId.size() <= 128
+        && data.memberUid is string && data.memberUid.size() >= 1 && data.memberUid.size() <= 128
+        && data.memberId is string && data.memberId.size() >= 1 && data.memberId.size() <= 40
+        && data.memberName is string && data.memberName.size() >= 1 && data.memberName.size() <= 120
+        && isOptionalString(data, 'classId', 128)
+        && isOptionalString(data, 'className', 120)
+        && isOptionalString(data, 'classCategoryId', 128)
+        && isOptionalString(data, 'classCategoryName', 80)
+        && isValidId(data.syllabusId)
+        && data.syllabusTitle is string && data.syllabusTitle.size() >= 1 && data.syllabusTitle.size() <= 180
+        && isOptionalString(data, 'syllabusCode', 40)
+        && isOptionalString(data, 'subject', 120)
+        && isOptionalString(data, 'language', 60)
+        && isOptionalString(data, 'level', 60)
+        && isOptionalString(data, 'academicYear', 20)
+        && isBoundedMapList(data, 'attachments', 15)
+        && isOptionalString(data, 'instructions', 2000)
+        && isOptionalString(data, 'remarks', 1500)
+        && (!('quantityIssued' in data) || (data.quantityIssued is number && data.quantityIssued >= 1 && data.quantityIssued <= 5000))
+        && isOptionalBool(data, 'isPartial')
+        && (!('supplyBatchNumber' in data) || (data.supplyBatchNumber is number && data.supplyBatchNumber >= 1 && data.supplyBatchNumber <= 100))
+        && data.issuedBy is string && data.issuedBy == request.auth.uid
+        && data.issuedByName is string && data.issuedByName.size() >= 1 && data.issuedByName.size() <= 120
+        && isOptionalBool(data, 'isDemo');
+    }
+
+    function isValidHelpGuide(data) {
+      return data.keys().hasAll(['title', 'category', 'content', 'displayOrder', 'published', 'archived'])
+        && data.keys().hasOnly([
+          'title', 'category', 'summary', 'content', 'displayOrder',
+          'image', 'attachment', 'published', 'archived',
+          'isDemo', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+        ])
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 160
+        && data.category is string && data.category.size() >= 1 && data.category.size() <= 80
+        && isOptionalString(data, 'summary', 400)
+        && data.content is string && data.content.size() >= 1 && data.content.size() <= 10000
+        && data.displayOrder is number && data.displayOrder >= 0 && data.displayOrder <= 9999
+        && data.published is bool
+        && data.archived is bool
+        && isOptionalBool(data, 'isDemo');
+    }
+
+    function isValidFaq(data) {
+      return data.keys().hasAll(['question', 'answer', 'category', 'displayOrder', 'published'])
+        && data.keys().hasOnly([
+          'question', 'answer', 'category', 'displayOrder', 'published',
+          'isDemo', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+        ])
+        && data.question is string && data.question.size() >= 4 && data.question.size() <= 300
+        && data.answer is string && data.answer.size() >= 2 && data.answer.size() <= 4000
+        && data.category is string && data.category.size() >= 1 && data.category.size() <= 80
+        && data.displayOrder is number && data.displayOrder >= 0 && data.displayOrder <= 9999
+        && data.published is bool
+        && isOptionalBool(data, 'isDemo');
+    }
+
+    function isValidAnnouncement(data) {
+      return data.keys().hasAll(['title', 'message', 'priority', 'published'])
+        && data.keys().hasOnly([
+          'title', 'message', 'priority', 'published', 'expiresAt',
+          'isDemo', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+        ])
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 160
+        && data.message is string && data.message.size() >= 2 && data.message.size() <= 1500
+        && data.priority in ['normal', 'important']
+        && data.published is bool
+        && isOptionalString(data, 'expiresAt', 32)
+        && isOptionalBool(data, 'isDemo');
+    }
+
+    function isValidSettings(data) {
+      return data.keys().hasAll(['organizationName', 'defaultAcademicYear', 'requestIdPrefix'])
+        && data.keys().hasOnly([
+          'organizationName', 'tagline', 'supportEmail', 'supportPhone',
+          'supportHours', 'defaultAcademicYear', 'requestIdPrefix',
+          'allowMembersWithoutClass', 'demoSeeded', 'updatedAt', 'updatedBy'
+        ])
+        && data.organizationName is string && data.organizationName.size() >= 1 && data.organizationName.size() <= 120
+        && isOptionalString(data, 'tagline', 240)
+        && isOptionalString(data, 'supportEmail', 200)
+        && isOptionalString(data, 'supportPhone', 40)
+        && isOptionalString(data, 'supportHours', 120)
+        && data.defaultAcademicYear is string && data.defaultAcademicYear.size() >= 4 && data.defaultAcademicYear.size() <= 20
+        && data.requestIdPrefix is string && data.requestIdPrefix.size() >= 1 && data.requestIdPrefix.size() <= 12
+        && isOptionalBool(data, 'allowMembersWithoutClass')
+        && isOptionalBool(data, 'demoSeeded');
+    }
+
+    // =========================================================================
+    // Collection Rules
+    // =========================================================================
+
+    // Users collection (PII isolated to owner & admins)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwnerUid(userId) || isAnyAdmin());
+      allow list: if isAnyAdmin();
+      allow create: if isValidId(userId)
+        && isValidUser(incoming(), userId)
+        && (
+          isSuperAdmin()
+          || (isAppAdmin() && incoming().role == 'member')
+          || (isOwnerUid(userId) && isBootstrapOwnerEmail() && incoming().role == 'super_admin')
+        );
+      allow update: if isValidId(userId)
+        && isValidUser(incoming(), userId)
+        && (
+          isSuperAdmin()
+          || (isOwnerUid(userId)
+              && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'photoFileId', 'updatedAt', 'updatedBy'])
+              && incoming().role == existing().role
+              && incoming().active == existing().active)
+        );
+      allow delete: if isValidId(userId) && isSuperAdmin() && request.auth.uid != userId;
+    }
+
+    // Dynamic Class Categories
+    match /classCategories/{categoryId} {
+      allow get: if isValidId(categoryId) && (isAnyAdmin() || (isSignedIn() && existing().active == true));
+      allow list: if isAnyAdmin() || (isSignedIn() && resource.data.active == true);
+      allow create: if isValidId(categoryId) && isSuperAdmin() && isValidClassCategory(incoming());
+      allow update: if isValidId(categoryId) && isSuperAdmin() && isValidClassCategory(incoming());
+      allow delete: if isValidId(categoryId) && isSuperAdmin();
+    }
+
+    // Educational Classes
+    match /classes/{classId} {
+      allow get: if isValidId(classId) && (isAnyAdmin() || (isSignedIn() && existing().active == true));
+      allow list: if isAnyAdmin() || (isSignedIn() && resource.data.active == true);
+      allow create: if isValidId(classId) && isSuperAdmin() && isValidClassRecord(incoming());
+      allow update: if isValidId(classId) && isPermittedClass(classId) && isValidClassRecord(incoming());
+      allow delete: if isValidId(classId) && isSuperAdmin();
+    }
+
+    // Member Profiles (PII strictly restricted to owning member or admins)
+    match /members/{memberDocId} {
+      allow get: if isValidId(memberDocId)
+        && (isSuperAdmin()
+          || (isAppAdmin() && isPermittedClass(existing().classId))
+          || (isSignedIn() && existing().uid == request.auth.uid));
+      allow list: if isAnyAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid);
+      allow create: if isValidId(memberDocId)
+        && isAnyAdmin()
+        && isPermittedClass(incoming().classId)
+        && isValidMember(incoming());
+      allow update: if isValidId(memberDocId)
+        && isValidMember(incoming())
+        && (
+          isSuperAdmin()
+          || (isAppAdmin() && isPermittedClass(existing().classId))
+          || (isSignedIn()
+              && existing().uid == request.auth.uid
+              && incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'mobile', 'photoURL', 'photoFileId', 'updatedAt', 'updatedBy']))
+        );
+      allow delete: if isValidId(memberDocId) && isSuperAdmin();
+    }
+
+    // Master Syllabus Catalogue
+    match /syllabusCatalogue/{syllabusId} {
+      allow get: if isValidId(syllabusId)
+        && (isAnyAdmin()
+          || (isSignedIn() && existing().publicationStatus == 'published' && existing().isVisibleToMembers == true));
+      allow list: if isAnyAdmin()
+        || (isSignedIn() && resource.data.publicationStatus == 'published' && resource.data.isVisibleToMembers == true);
+      allow create: if isValidId(syllabusId) && isAnyAdmin() && isValidSyllabus(incoming());
+      allow update: if isValidId(syllabusId) && isAnyAdmin() && isValidSyllabus(incoming());
+      allow delete: if isValidId(syllabusId) && isSuperAdmin();
+    }
+
+    // Syllabus Requests
+    match /syllabusRequests/{requestDocId} {
+      allow get: if isValidId(requestDocId)
+        && (isSuperAdmin()
+          || (isAppAdmin() && isPermittedClass(existing().classId))
+          || (isSignedIn() && existing().memberUid == request.auth.uid));
+      allow list: if isAnyAdmin() || (isSignedIn() && resource.data.memberUid == request.auth.uid);
+      allow create: if isValidId(requestDocId)
+        && isValidRequest(incoming())
+        && (
+          (isSignedIn()
+            && incoming().memberUid == request.auth.uid
+            && incoming().status == 'submitted')
+          || isSuperAdmin()
+        );
+      allow update: if isValidId(requestDocId)
+        && isValidRequest(incoming())
+        && (
+          isSuperAdmin()
+          || (isAppAdmin() && isPermittedClass(existing().classId))
+          || (isSignedIn()
+              && existing().memberUid == request.auth.uid
+              && existing().status in ['submitted', 'awaiting_information']
+              && incoming().status == 'cancelled'
+              && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt', 'updatedBy']))
+        );
+      allow delete: if isValidId(requestDocId) && isSuperAdmin();
+
+      // Strictly Admin-Only Internal Notes (never readable by members)
+      match /internalNotes/{noteId} {
+        allow get: if isValidId(requestDocId) && isValidId(noteId)
+          && isAnyAdmin()
+          && exists(/databases/$(database)/documents/syllabusRequests/$(requestDocId));
+        allow list: if isValidId(requestDocId)
+          && isAnyAdmin()
+          && exists(/databases/$(database)/documents/syllabusRequests/$(requestDocId));
+        allow create: if isValidId(requestDocId) && isValidId(noteId)
+          && isAnyAdmin()
+          && exists(/databases/$(database)/documents/syllabusRequests/$(requestDocId))
+          && isValidInternalNote(incoming());
+        allow update: if false;
+        allow delete: if isValidId(requestDocId) && isValidId(noteId) && isSuperAdmin();
+      }
+    }
+
+    // Request Status History (Immutable Audit Log)
+    match /requestStatusHistory/{historyId} {
+      allow get: if isValidId(historyId)
+        && (isAnyAdmin() || (isSignedIn() && existing().memberUid == request.auth.uid));
+      allow list: if isAnyAdmin() || (isSignedIn() && resource.data.memberUid == request.auth.uid);
+      allow create: if isValidId(historyId)
+        && isValidStatusHistory(incoming())
+        && existsAfter(/databases/$(database)/documents/syllabusRequests/$(incoming().requestDocId))
+        && (
+          isAnyAdmin()
+          || (isSignedIn()
+              && incoming().memberUid == request.auth.uid
+              && incoming().newStatus in ['submitted', 'cancelled'])
+        );
+      allow update: if false;
+      allow delete: if isValidId(historyId) && isSuperAdmin();
+    }
+
+    // Syllabus Issuances (Member-level traceable distribution records)
+    match /syllabusIssuances/{issuanceId} {
+      allow get: if isValidId(issuanceId)
+        && (isSuperAdmin()
+          || (isAppAdmin() && isPermittedClass(existing().classId))
+          || (isSignedIn() && existing().memberUid == request.auth.uid));
+      allow list: if isAnyAdmin() || (isSignedIn() && resource.data.memberUid == request.auth.uid);
+      allow create: if isValidId(issuanceId)
+        && isAnyAdmin()
+        && isPermittedClass(incoming().classId)
+        && isValidIssuance(incoming());
+      allow update: if isValidId(issuanceId) && isSuperAdmin() && isValidIssuance(incoming());
+      allow delete: if isValidId(issuanceId) && isSuperAdmin();
+    }
+
+    // Help Guides
+    match /helpGuides/{guideId} {
+      allow get: if isValidId(guideId)
+        && (isAnyAdmin() || (isSignedIn() && existing().published == true && existing().archived == false));
+      allow list: if isAnyAdmin()
+        || (isSignedIn() && resource.data.published == true && resource.data.archived == false);
+      allow create: if isValidId(guideId) && canManageHelpContent() && isValidHelpGuide(incoming());
+      allow update: if isValidId(guideId) && canManageHelpContent() && isValidHelpGuide(incoming());
+      allow delete: if isValidId(guideId) && isSuperAdmin();
+    }
+
+    // FAQs
+    match /faqs/{faqId} {
+      allow get: if isValidId(faqId) && (isAnyAdmin() || (isSignedIn() && existing().published == true));
+      allow list: if isAnyAdmin() || (isSignedIn() && resource.data.published == true);
+      allow create: if isValidId(faqId) && canManageHelpContent() && isValidFaq(incoming());
+      allow update: if isValidId(faqId) && canManageHelpContent() && isValidFaq(incoming());
+      allow delete: if isValidId(faqId) && isSuperAdmin();
+    }
+
+    // Announcements
+    match /announcements/{announcementId} {
+      allow get: if isValidId(announcementId) && (isAnyAdmin() || (isSignedIn() && existing().published == true));
+      allow list: if isAnyAdmin() || (isSignedIn() && resource.data.published == true);
+      allow create: if isValidId(announcementId) && isAnyAdmin() && isValidAnnouncement(incoming());
+      allow update: if isValidId(announcementId) && isAnyAdmin() && isValidAnnouncement(incoming());
+      allow delete: if isValidId(announcementId) && isSuperAdmin();
+    }
+
+    // Application Settings Singleton
+    match /applicationSettings/{settingsId} {
+      allow get: if isValidId(settingsId) && isSignedIn();
+      allow list: if isAnyAdmin();
+      allow create: if isValidId(settingsId) && isSuperAdmin() && isValidSettings(incoming());
+      allow update: if isValidId(settingsId) && isSuperAdmin() && isValidSettings(incoming());
+      allow delete: if false;
+    }
+
+    // Connection check document (deny writes, allow read for authenticated check)
+    match /test/connection {
+      allow get: if isSignedIn();
+      allow write: if false;
+    }
+
+    // Default deny everything else
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

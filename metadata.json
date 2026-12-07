@@ -1,0 +1,8 @@
+{
+  "name": "AIM Z6 Supply",
+  "description": "Shia Islamic Syllabus Management System for managing classes, class members, syllabus requests, approvals, distribution, and analytics.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

@@ -1,0 +1,380 @@
+{
+  "entities": {
+    "AppUser": {
+      "title": "AppUser",
+      "description": "Authenticated user role and permission mapping keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "role": { "type": "string", "enum": ["super_admin", "app_admin", "member"] },
+        "photoURL": { "type": "string", "maxLength": 1000 },
+        "photoFileId": { "type": "string", "maxLength": 128 },
+        "assignedClassIds": { "type": "array", "description": "Bounded list (max 50) of class IDs for app_admin scope." },
+        "canManageHelp": { "type": "boolean" },
+        "active": { "type": "boolean" },
+        "memberDocId": { "type": "string", "maxLength": 128 },
+        "isDemo": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "updatedBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["uid", "email", "displayName", "role", "active"]
+    },
+    "ClassCategory": {
+      "title": "ClassCategory",
+      "description": "Dynamic educational class category (e.g., IKP, IJP, IBP, Primary, Secondary, Advance).",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "code": { "type": "string", "minLength": 1, "maxLength": 24, "pattern": "^[A-Za-z0-9_\\-]+$" },
+        "description": { "type": "string", "maxLength": 500 },
+        "displayOrder": { "type": "number" },
+        "active": { "type": "boolean" },
+        "isDemo": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "updatedBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["name", "code", "displayOrder", "active"]
+    },
+    "ClassRecord": {
+      "title": "ClassRecord",
+      "description": "Educational class belonging to a class category.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "code": { "type": "string", "minLength": 1, "maxLength": 32, "pattern": "^[A-Za-z0-9_\\-]+$" },
+        "categoryId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "categoryName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "description": { "type": "string", "maxLength": 800 },
+        "academicYear": { "type": "string", "minLength": 4, "maxLength": 20 },
+        "coordinatorName": { "type": "string", "maxLength": 120 },
+        "assignedAdminUid": { "type": "string", "maxLength": 128 },
+        "assignedAdminName": { "type": "string", "maxLength": 120 },
+        "active": { "type": "boolean" },
+        "isDemo": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "updatedBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["name", "code", "categoryId", "categoryName", "academicYear", "active"]
+    },
+    "MemberRecord": {
+      "title": "MemberRecord",
+      "description": "Class member profile linked to Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "memberId": { "type": "string", "minLength": 1, "maxLength": 40, "pattern": "^[A-Za-z0-9_\\-]+$" },
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "mobile": { "type": "string", "maxLength": 32 },
+        "classId": { "type": "string", "maxLength": 128 },
+        "className": { "type": "string", "maxLength": 120 },
+        "classCategoryId": { "type": "string", "maxLength": 128 },
+        "classCategoryName": { "type": "string", "maxLength": 80 },
+        "academicYear": { "type": "string", "maxLength": 20 },
+        "photoURL": { "type": "string", "maxLength": 1000 },
+        "photoFileId": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "enum": ["active", "inactive"] },
+        "joiningDate": { "type": "string", "maxLength": 32 },
+        "isDemo": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "updatedBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["memberId", "fullName", "email", "status", "academicYear"]
+    },
+    "SyllabusRecord": {
+      "title": "SyllabusRecord",
+      "description": "Master syllabus catalogue record with Cloudinary media metadata.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 2, "maxLength": 180 },
+        "code": { "type": "string", "minLength": 2, "maxLength": 40, "pattern": "^[A-Za-z0-9_\\-]+$" },
+        "description": { "type": "string", "maxLength": 2000 },
+        "classCategoryId": { "type": "string", "maxLength": 128 },
+        "classCategoryName": { "type": "string", "maxLength": 80 },
+        "classId": { "type": "string", "maxLength": 128 },
+        "className": { "type": "string", "maxLength": 120 },
+        "subject": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "language": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "level": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "academicYear": { "type": "string", "minLength": 4, "maxLength": 20 },
+        "syllabusType": { "type": "string", "maxLength": 60 },
+        "topics": { "type": "array", "description": "Max 50 topic strings." },
+        "learningObjectives": { "type": "array", "description": "Max 30 objective strings." },
+        "instructions": { "type": "string", "maxLength": 2000 },
+        "coverImage": { "type": "object" },
+        "pdfDocument": { "type": "object" },
+        "attachments": { "type": "array", "description": "Max 15 attachment metadata objects." },
+        "isVisibleToMembers": { "type": "boolean" },
+        "publicationStatus": { "type": "string", "enum": ["draft", "published", "archived"] },
+        "isDemo": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "updatedBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["title", "code", "subject", "language", "level", "academicYear", "publicationStatus", "isVisibleToMembers"]
+    },
+    "SyllabusRequest": {
+      "title": "SyllabusRequest",
+      "description": "Member-submitted syllabus request across the 10-stage lifecycle.",
+      "type": "object",
+      "properties": {
+        "requestId": { "type": "string", "minLength": 4, "maxLength": 40, "pattern": "^[A-Za-z0-9_\\-]+$" },
+        "memberDocId": { "type": "string", "maxLength": 128 },
+        "memberId": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "memberUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "memberName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "classId": { "type": "string", "maxLength": 128 },
+        "className": { "type": "string", "maxLength": 120 },
+        "classCategoryId": { "type": "string", "maxLength": 128 },
+        "classCategoryName": { "type": "string", "maxLength": 80 },
+        "syllabusCategory": { "type": "string", "maxLength": 80 },
+        "syllabusId": { "type": "string", "maxLength": 128 },
+        "syllabusTitle": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "subject": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "language": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "level": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "academicYear": { "type": "string", "minLength": 4, "maxLength": 20 },
+        "quantity": { "type": "number" },
+        "description": { "type": "string", "maxLength": 2000 },
+        "attachments": { "type": "array", "description": "Max 10 attachment metadata objects." },
+        "status": {
+          "type": "string",
+          "enum": [
+            "submitted",
+            "under_review",
+            "awaiting_information",
+            "approved",
+            "in_preparation",
+            "ready_to_issue",
+            "issued",
+            "completed",
+            "rejected",
+            "cancelled"
+          ]
+        },
+        "assignedAdminUid": { "type": "string", "maxLength": 128 },
+        "assignedAdminName": { "type": "string", "maxLength": 120 },
+        "adminRemarks": { "type": "string", "maxLength": 1500 },
+        "submittedAt": { "type": "string", "format": "date-time" },
+        "issuedAt": { "type": "string", "format": "date-time" },
+        "completedAt": { "type": "string", "format": "date-time" },
+        "isDemo": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "updatedBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["requestId", "memberId", "memberUid", "memberName", "syllabusTitle", "subject", "language", "level", "academicYear", "status"]
+    },
+    "InternalAdminNote": {
+      "title": "InternalAdminNote",
+      "description": "Strictly admin-only internal remark subcollection document under a syllabus request.",
+      "type": "object",
+      "properties": {
+        "note": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdByName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["note", "createdBy", "createdByName"]
+    },
+    "RequestStatusHistory": {
+      "title": "RequestStatusHistory",
+      "description": "Immutable audit log entry for every request status transition.",
+      "type": "object",
+      "properties": {
+        "requestDocId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "requestId": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "memberUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "previousStatus": { "type": "string", "maxLength": 40 },
+        "newStatus": { "type": "string", "maxLength": 40 },
+        "changedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "changedByName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "remarks": { "type": "string", "maxLength": 1500 },
+        "timestamp": { "type": "string", "format": "date-time" },
+        "isDemo": { "type": "boolean" }
+      },
+      "required": ["requestDocId", "requestId", "memberUid", "previousStatus", "newStatus", "changedBy", "changedByName"]
+    },
+    "SyllabusIssuance": {
+      "title": "SyllabusIssuance",
+      "description": "Member-level traceable issuance record for individual or class-wide syllabus distribution.",
+      "type": "object",
+      "properties": {
+        "issuanceType": { "type": "string", "enum": ["individual", "class_wide"] },
+        "requestDocId": { "type": "string", "maxLength": 128 },
+        "requestId": { "type": "string", "maxLength": 40 },
+        "memberDocId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "memberUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "memberId": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "memberName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "classId": { "type": "string", "maxLength": 128 },
+        "className": { "type": "string", "maxLength": 120 },
+        "classCategoryId": { "type": "string", "maxLength": 128 },
+        "classCategoryName": { "type": "string", "maxLength": 80 },
+        "syllabusId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "syllabusTitle": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "syllabusCode": { "type": "string", "maxLength": 40 },
+        "subject": { "type": "string", "maxLength": 120 },
+        "language": { "type": "string", "maxLength": 60 },
+        "level": { "type": "string", "maxLength": 60 },
+        "academicYear": { "type": "string", "maxLength": 20 },
+        "pdfDocument": { "type": "object" },
+        "attachments": { "type": "array", "description": "Max 15 attachment metadata objects." },
+        "instructions": { "type": "string", "maxLength": 2000 },
+        "remarks": { "type": "string", "maxLength": 1500 },
+        "issuedAt": { "type": "string", "format": "date-time" },
+        "issuedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "issuedByName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "isDemo": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "updatedBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["issuanceType", "memberDocId", "memberUid", "memberId", "memberName", "syllabusId", "syllabusTitle", "issuedBy", "issuedByName"]
+    },
+    "HelpGuide": {
+      "title": "HelpGuide",
+      "description": "Structured member help guide with optional Cloudinary image and PDF attachment.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "summary": { "type": "string", "maxLength": 400 },
+        "content": { "type": "string", "minLength": 1, "maxLength": 10000 },
+        "displayOrder": { "type": "number" },
+        "image": { "type": "object" },
+        "attachment": { "type": "object" },
+        "published": { "type": "boolean" },
+        "archived": { "type": "boolean" },
+        "isDemo": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "updatedBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["title", "category", "content", "displayOrder", "published", "archived"]
+    },
+    "FaqItem": {
+      "title": "FaqItem",
+      "description": "Categorized frequently asked question.",
+      "type": "object",
+      "properties": {
+        "question": { "type": "string", "minLength": 4, "maxLength": 300 },
+        "answer": { "type": "string", "minLength": 2, "maxLength": 4000 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "displayOrder": { "type": "number" },
+        "published": { "type": "boolean" },
+        "isDemo": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "updatedBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["question", "answer", "category", "displayOrder", "published"]
+    },
+    "Announcement": {
+      "title": "Announcement",
+      "description": "Organization announcement shown on the member dashboard.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "message": { "type": "string", "minLength": 2, "maxLength": 1500 },
+        "priority": { "type": "string", "enum": ["normal", "important"] },
+        "published": { "type": "boolean" },
+        "expiresAt": { "type": "string", "maxLength": 32 },
+        "isDemo": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "updatedBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["title", "message", "priority", "published"]
+    },
+    "ApplicationSettings": {
+      "title": "ApplicationSettings",
+      "description": "Global application settings singleton document.",
+      "type": "object",
+      "properties": {
+        "organizationName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "tagline": { "type": "string", "maxLength": 240 },
+        "supportEmail": { "type": "string", "maxLength": 200 },
+        "supportPhone": { "type": "string", "maxLength": 40 },
+        "supportHours": { "type": "string", "maxLength": 120 },
+        "defaultAcademicYear": { "type": "string", "maxLength": 20 },
+        "requestIdPrefix": { "type": "string", "maxLength": 12 },
+        "allowMembersWithoutClass": { "type": "boolean" },
+        "demoSeeded": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "updatedBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["organizationName", "defaultAcademicYear", "requestIdPrefix"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/AppUser" },
+      "description": "Auth UID-keyed role and account permission records."
+    },
+    "/classCategories/{categoryId}": {
+      "schema": { "$ref": "#/entities/ClassCategory" },
+      "description": "Dynamic educational class categories."
+    },
+    "/classes/{classId}": {
+      "schema": { "$ref": "#/entities/ClassRecord" },
+      "description": "Educational classes and coordinator assignments."
+    },
+    "/members/{memberDocId}": {
+      "schema": { "$ref": "#/entities/MemberRecord" },
+      "description": "Class member profiles (PII protected to owner and admins)."
+    },
+    "/syllabusCatalogue/{syllabusId}": {
+      "schema": { "$ref": "#/entities/SyllabusRecord" },
+      "description": "Master syllabus records (draft, published, archived)."
+    },
+    "/syllabusRequests/{requestDocId}": {
+      "schema": { "$ref": "#/entities/SyllabusRequest" },
+      "description": "Member syllabus requests scoped to owner or authorized admins."
+    },
+    "/syllabusRequests/{requestDocId}/internalNotes/{noteId}": {
+      "schema": { "$ref": "#/entities/InternalAdminNote" },
+      "description": "Strictly admin-only internal notes isolated from members."
+    },
+    "/requestStatusHistory/{historyId}": {
+      "schema": { "$ref": "#/entities/RequestStatusHistory" },
+      "description": "Immutable status change audit trail."
+    },
+    "/syllabusIssuances/{issuanceId}": {
+      "schema": { "$ref": "#/entities/SyllabusIssuance" },
+      "description": "Traceable member-level syllabus issuance records."
+    },
+    "/helpGuides/{guideId}": {
+      "schema": { "$ref": "#/entities/HelpGuide" },
+      "description": "Published and draft member help guides."
+    },
+    "/faqs/{faqId}": {
+      "schema": { "$ref": "#/entities/FaqItem" },
+      "description": "Frequently asked questions."
+    },
+    "/announcements/{announcementId}": {
+      "schema": { "$ref": "#/entities/Announcement" },
+      "description": "Important member dashboard announcements."
+    },
+    "/applicationSettings/{settingsId}": {
+      "schema": { "$ref": "#/entities/ApplicationSettings" },
+      "description": "Singleton organization configuration document."
+    }
+  }
+}
